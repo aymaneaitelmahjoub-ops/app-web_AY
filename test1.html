@@ -1,0 +1,224 @@
+<html lang="fr"><head>
+<meta charset="UTF-8">
+<title>Application AYMANE</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body {
+  background: #1e1e2f;
+  color: #e0e0e0;
+  font-family: "Segoe UI", Arial;
+  padding: 10px;
+  margin: 0;
+}
+.header {
+  text-align: center;
+  margin-bottom: 15px;
+}
+.app-title {
+  color: #00e0ff;
+  font-size: 28px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 14px;
+  margin-top: 6px;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid #444;
+  background: #2a2a3d;
+  color: #fff;
+  height: 180px;
+}
+
+input {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 14px;
+  margin-top: 6px;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid #444;
+  background: #2a2a3d;
+  color: #fff;
+ 
+}
+
+button {
+  padding: 8px 14px;
+  margin: 4px;
+  font-size: 13px;
+  background: linear-gradient(135deg, #00e0ff, #0078ff);
+  color: white;
+  border: none;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: 0.3s;
+}
+button:hover {
+  opacity: 0.85;
+}
+table {
+  width: 100%;
+  margin-top: 15px;
+  border-collapse: collapse;
+  background: #2a2a3d;
+  color: #fff;
+}
+th, td {
+  border: 1px solid #444;
+  padding: 6px;
+  font-size: 13px;
+  text-align: left;
+}
+th {
+  background: #0078ff;
+  color: #fff;
+}
+#totalCount {
+  margin-top: 10px;
+  color: white;
+  font-weight: bold;
+}
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="app-title">AYMANE AIT EL MAHJOUB</div>
+</div>
+
+<div style="margin-bottom:10px;">
+  <button onclick="valider()">Valider le message</button>
+  <button onclick="telecharger()">Exporter Excel</button>
+  <button onclick="exporterCSV()">Exporter CSV</button>
+  <button onclick="sauvegarderJSON()">Sauvegarder JSON</button>
+  <button onclick="vider()">Valider la journée</button>
+</div>
+
+<div style="display:flex;gap:10px;align-items:flex-start;">
+  <div style="flex:1;">
+    <h1>Texte</h1>
+    <textarea id="message" placeholder="Merci de saisi le text ici..."></textarea>
+  </div>
+  <div style="width:50%;">
+    <h1>Recherche :</h1>
+    <input type="text" id="recherche" placeholder="Recherche ici :">
+    <button onclick="rechercher()">Rechercher</button>
+  </div>
+</div>
+
+<table>
+<thead>
+<tr>
+<th>Date</th><th>Heure</th><th>N° Com</th><th>Produit</th><th>Type</th><th>PCO</th>
+<th>Cable de branchement</th><th>Signal</th><th>S/N (ONU ou ONT)</th><th>Motif</th><th>Contact client</th>
+<th>CGPS</th><th>Équipe</th>
+</tr>
+</thead>
+<tbody id="resultats"></tbody>
+</table>
+
+<h3>Statistiques d’équipe</h3>
+<div id="totalCount"></div>
+<canvas id="chartEquipe" style="margin-top:20px;background:#2a2a3d;padding:10px;display:block;box-sizing:border-box;" width="600" height="600"></canvas>
+
+<script>
+let donnees = JSON.parse(localStorage.getItem("donneesJour") || "[]");
+const couleurs = ["#003f5c","#ffa600","#ff6361","#bc5090","#58508d","#2f4b7c","#665191","#a05195","#d45087","#f95d6a"];
+let chartInstance;
+
+function extraire(txt, champ) {
+  try {
+    let r = new RegExp(champ + "\\s*[:\\-]\\s*(.*)", "i");
+    let m = txt.match(r);
+    if (!m) return "";
+    let val = m[1].replace(/\*/g, "").trim();
+    if (champ === "CGPS" && val) {
+      let coord = val.match(/(?:[?&]q=|=)(-?\\d+\\.\\d+,-?\\d+\\.\\d+)/);
+      if (coord) val = coord[1];
+    }
+    return val;
+  } catch (e) {
+    return "";
+  }
+}
+
+function ajouterAuTableau(ligne) {
+  let tbody = document.getElementById("resultats");
+  let tr = document.createElement("tr");
+  tr.innerHTML = `<td>${ligne.Date}</td><td>${ligne.Heure}</td><td>${ligne["N° Com"]}</td>
+<td>${ligne.Produit}</td><td>${ligne.Type}</td><td>${ligne.PCO}</td>
+<td>${ligne["Cable de branchement"]}</td><td>${ligne.Signal}</td><td>${ligne["S/N (ONU ou ONT)"]}</td>
+<td>${ligne.Motif}</td><td>${ligne["Contact client"]}</td><td>${ligne.CGPS}</td><td>${ligne.Équipe}</td>`;
+  tbody.appendChild(tr);
+}
+
+function valider() {
+  let txt = document.getElementById("message").value;
+  if (!txt) return alert("Message vide");
+  let now = new Date();
+  let ligne = {
+    Date: now.toLocaleDateString("fr-FR"),
+    Heure: now.toLocaleTimeString("fr-FR"),
+    "N° Com": extraire(txt, "N° Com"),
+    Produit: extraire(txt, "S. Produit"),
+    Type: extraire(txt, "Type Opération"),
+    PCO: extraire(txt, "PCO"),
+    "Cable de branchement": extraire(txt, "Distance câble"),
+    Signal: extraire(txt, "Signal FO"),
+    "S/N (ONU ou ONT)": extraire(txt, "S/N ONU / ONT"),
+    Motif: extraire(txt, "Motif"),
+    "Contact client": extraire(txt, "Contact client"),
+    CGPS: extraire(txt, "CGPS"),
+    Équipe: extraire(txt, "Équipe Instal")
+  };
+  donnees.push(ligne);
+  localStorage.setItem("donneesJour", JSON.stringify(donnees));
+  ajouterAuTableau(ligne);
+  statistiquesEquipe();
+  document.getElementById("message").value = "";
+}
+
+function telecharger() {
+  if (donnees.length === 0) return alert("Aucune donnée à exporter !");
+  try {
+    let ws = XLSX.utils.json_to_sheet(donnees);
+    let wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Données");
+    let date = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, "donnees_" + date + ".xlsx");
+  } catch (e) {
+    alert("Erreur export Excel: " + e);
+  }
+}
+
+function exporterCSV() {
+  if (donnees.length === 0) return alert("Aucune donnée à exporter !");
+  let csv = "Date,Heure,N° Com,Produit,Type,PCO,Cable de branchement,Signal,S/N (ONU ou ONT),Motif,Contact client,CGPS,Équipe\n";
+  donnees.forEach(d => {
+    csv += `${d.Date},${d.Heure},${d["N° Com"]},${d.Produit},${d.Type},${d.PCO},${d["Cable de branchement"]},${d.Signal},${d["S/N (ONU ou ONT)"]},${d.Motif},${d["Contact client"]},${d.CGPS},${d.Équipe}\n`;
+  });
+  let blob = new Blob([csv], { type: "text/csv" });
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "donnees.csv";
+  a.click();
+}
+
+function sauvegarderJSON() {
+  if (donnees.length === 0) return alert("Aucune donnée à sauvegarder !");
+  let blob = new Blob([JSON.stringify(donnees, null, 2)], { type: "application/json" });
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "donnees.json";
+  a.click();
+}
+
+function rechercher() {
+  let key = document.get</script></body></html> 
+}
